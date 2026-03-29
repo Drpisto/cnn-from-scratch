@@ -1,4 +1,4 @@
-from cnn import max_pool , max_pool_backward , convolve2d , relu , relu_derivative , sigmoid_derivative , sigmoid
+from model import max_pool , max_pool_backward , convolve2d , relu , relu_derivative , sigmoid_derivative , sigmoid
 import numpy as np
 
 
@@ -82,68 +82,4 @@ class ConvLayer:
 
 
 
-x = np.random.randn(28, 28)
-y = np.random.rand(1, 1)
 
-
-layer1 = FullyConnected(16000, 1000)
-layer2 = FullyConnected(1000, 2)
-
-
-c_layer1 = ConvLayer(kernel_size=3, kernel_number=32)
-c_layer2 = [ConvLayer(kernel_size=3, kernel_number=20) for _ in range(32)]
-
-out  = c_layer1.forward(x)
-out2 = np.array([c_layer2[i].forward(out[i]) for i in range(out.shape[0])])
-
-x_fc = out2.flatten()[None, :]
-
-Z1, A1 = layer1.forward(x_fc)
-Z2, A2 = layer2.forward(A1)
-
-dl_dw2, dl_db2, dA1   = layer2.backward(A1,  Z2, A2, y)
-dl_dw1, dl_db1, dl_dx = layer1.backward(x_fc, Z1, A1, dA1, last="z")
-
-
-dl_dx = dl_dx.reshape(out2.shape)
-
-print(dl_dx.shape)
-lr = 0.01
-d_k_list = []
-d_b_list = []
-d_x_list = []
-for i in range(out.shape[0]):
-    d_k_i, d_b_i, d_x_i = c_layer2[i].backward(dl_dx[i])
-    d_k_list.append(d_k_i)
-    d_b_list.append(d_b_i)
-    d_x_list.append(d_x_i)
-    c_layer2[i].update_weights(learning_rate=lr, d_k=d_k_i, d_b=d_b_i)
-
-d_k = np.stack(d_k_list)
-d_b = np.stack(d_b_list)
-d_x = np.stack(d_x_list)
-
-d_k1, d_b1, d_x1 = c_layer1.backward(d_x)
-c_layer1.update_weights(learning_rate=0.01, d_k=d_k1, d_b=d_b1)
-
-print("out shape:", out.shape)
-print("d_k shape:", d_k.shape)
-print("d_b shape:", d_b.shape)
-print("d_x shape:", d_x.shape)
-
-
-print("out2 shape:", out2.shape)
-print("d_k1 shape:", d_k1.shape)
-print("d_b1 shape:", d_b1.shape)
-print("d_x1 shape:", d_x1.shape)
-"""
-Z , A = layer2.forward(x_fc)
-
-Z2 , A2 = layer1.forward(A)
-
-
-
-dl_dw , dl_db , delta = layer2.backward(x_fc ,Z,A,y)
-dl_dw1 , dl_db1 , dl_dx = layer1.backward(A ,Z2 , A2 , delta)
-
-"""
