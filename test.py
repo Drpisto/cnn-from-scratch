@@ -1,149 +1,16 @@
-from cnn import max_pool , max_pool_backward , convolve2d , relu , relu_derivative , sigmoid_derivative , sigmoid
-import numpy as np
+from Net import Net
+from functiones import FullyConnected , ConvLayer
+
+net1 = Net([
+    ConvLayer(kernel_size=3, kernel_number=32),
+    [ConvLayer(kernel_size=3, kernel_number=20) for _ in range(32)],
+    "flatten",
+    FullyConnected(16000, 1000),
+    FullyConnected(1000, 2),
+])
 
 
 
 
-class FullyConnected:
-    def __init__(self, input, output):
-        self.weight = np.random.rand(input, output)
-        self.bias   = np.random.rand(1, output)
-
-        pass
-    def forward(self, x):
-        Z =  (x @ self.weight)  + self.bias
-
-        A = relu(Z)
-        return Z , A
-
-    def backward(self, x, Z, A, error_or_delta, last=None):
-
-        if last is None:
-            dl_da = 2 * (A - error_or_delta)
-            delta = dl_da * relu_derivative(Z)
-        else:
-            delta = error_or_delta * relu_derivative(Z)
-
-        dl_dw = x.T @ delta
-        dl_db = np.sum(delta, axis=0, keepdims=True)
-
-        dl_dx = delta @ self.weight.T
-
-        return dl_dw, dl_db, dl_dx
-
-
-
-
-class ConvLayer:
-    def __init__(self, kernel_size, kernel_number):
-        self.kernel_number = kernel_number
-        self.kernel = np.random.rand(kernel_number, kernel_size, kernel_size)
-        self.bias   = np.random.rand(kernel_number)
-        self.last_input = None
-        self.last_conv  = []
-        self.last_relu  = []
-        self.last_pool  = []
-
-    def forward(self, image):
-        self.last_input = image
-        self.last_conv  = []
-        self.last_relu  = []
-        self.last_pool  = []
-        for i in range(self.kernel_number):
-            conv     = convolve2d(image, self.kernel[i], mode="valid") + self.bias[i]
-            relu_out = relu(conv)
-            pool_out = max_pool(relu_out)
-            self.last_conv.append(conv)
-            self.last_relu.append(relu_out)
-            self.last_pool.append(pool_out)
-
-        return np.stack(self.last_pool)
-
-    def backward(self, d_out):
-        d_kernel = np.zeros_like(self.kernel)
-        d_bias   = np.zeros_like(self.bias)
-        d_input  = np.zeros_like(self.last_input)
-
-        for i in range(self.kernel_number):
-            d_pool = d_out[i]
-            d_relu = max_pool_backward(d_pool, self.last_relu[i])
-            d_conv = d_relu * relu_derivative(self.last_conv[i])
-
-            d_bias[i]   = np.sum(d_conv)
-            d_kernel[i] = convolve2d(self.last_input, d_conv, mode="valid")
-            d_input    += convolve2d(d_conv, self.kernel[i], mode="full")
-
-        return d_kernel, d_bias, d_input
-
-    def update_weights(self, d_k, d_b, learning_rate=0.01):
-        self.kernel -= learning_rate * d_k
-        self.bias   -= learning_rate * d_b
-
-
-
-
-x = np.random.randn(28, 28)
-y = np.random.rand(1, 1)
-
-
-layer1 = FullyConnected(16000, 1000)
-layer2 = FullyConnected(1000, 2)
-
-
-c_layer1 = ConvLayer(kernel_size=3, kernel_number=32)
-c_layer2 = [ConvLayer(kernel_size=3, kernel_number=20) for _ in range(32)]
-
-out  = c_layer1.forward(x)
-out2 = np.array([c_layer2[i].forward(out[i]) for i in range(out.shape[0])])
-
-x_fc = out2.flatten()[None, :]
-
-Z1, A1 = layer1.forward(x_fc)
-Z2, A2 = layer2.forward(A1)
-
-dl_dw2, dl_db2, dA1   = layer2.backward(A1,  Z2, A2, y)
-dl_dw1, dl_db1, dl_dx = layer1.backward(x_fc, Z1, A1, dA1, last="z")
-
-
-dl_dx = dl_dx.reshape(out2.shape)
-
-print(dl_dx.shape)
-lr = 0.01
-d_k_list = []
-d_b_list = []
-d_x_list = []
-for i in range(out.shape[0]):
-    d_k_i, d_b_i, d_x_i = c_layer2[i].backward(dl_dx[i])
-    d_k_list.append(d_k_i)
-    d_b_list.append(d_b_i)
-    d_x_list.append(d_x_i)
-    c_layer2[i].update_weights(learning_rate=lr, d_k=d_k_i, d_b=d_b_i)
-
-d_k = np.stack(d_k_list)
-d_b = np.stack(d_b_list)
-d_x = np.stack(d_x_list)
-
-d_k1, d_b1, d_x1 = c_layer1.backward(d_x)
-c_layer1.update_weights(learning_rate=0.01, d_k=d_k1, d_b=d_b1)
-
-print("out shape:", out.shape)
-print("d_k shape:", d_k.shape)
-print("d_b shape:", d_b.shape)
-print("d_x shape:", d_x.shape)
-
-
-print("out2 shape:", out2.shape)
-print("d_k1 shape:", d_k1.shape)
-print("d_b1 shape:", d_b1.shape)
-print("d_x1 shape:", d_x1.shape)
-"""
-Z , A = layer2.forward(x_fc)
-
-Z2 , A2 = layer1.forward(A)
-
-
-
-dl_dw , dl_db , delta = layer2.backward(x_fc ,Z,A,y)
-dl_dw1 , dl_db1 , dl_dx = layer1.backward(A ,Z2 , A2 , delta)
-
-"""
+out = net1.forward(x)       # forward pass
+net1.backward(y, learnning_rate=0.01)   # backward + update
